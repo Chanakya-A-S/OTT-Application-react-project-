@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ExtensionManifest Version="11.0" ExtensionBundleId="com.ytgrab.premiere" ExtensionBundleVersion="1.0.0"
-    ExtensionBundleName="YT Grab" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<ExtensionManifest Version="11.0" ExtensionBundleId="com.clipgrab.premiere" ExtensionBundleVersion="1.0.0"
+    ExtensionBundleName="ClipGrab" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ExtensionList>
-    <Extension Id="com.ytgrab.premiere.panel" Version="1.0.0" />
+    <Extension Id="com.clipgrab.premiere.panel" Version="1.0.0" />
   </ExtensionList>
   <ExecutionEnvironment>
     <HostList>
@@ -17,7 +17,7 @@
     </RequiredRuntimeList>
   </ExecutionEnvironment>
   <DispatchInfoList>
-    <Extension Id="com.ytgrab.premiere.panel">
+    <Extension Id="com.clipgrab.premiere.panel">
       <DispatchInfo>
         <Resources>
           <MainPath>./index.html</MainPath>
@@ -32,10 +32,10 @@
         </Lifecycle>
         <UI>
           <Type>Panel</Type>
-          <Menu>YT Grab</Menu>
+          <Menu>ClipGrab</Menu>
           <Geometry>
-            <Size><Height>720</Height><Width>380</Width></Size>
-            <MinSize><Height>400</Height><Width>300</Width></MinSize>
+            <Size><Height>900</Height><Width>420</Width></Size>
+            <MinSize><Height>400</Height><Width>320</Width></MinSize>
           </Geometry>
         </UI>
       </DispatchInfo>

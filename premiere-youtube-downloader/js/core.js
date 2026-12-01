@@ -79,6 +79,8 @@
         video.push({
           id: f.format_id,
           height: f.height,
+          bytes: f.filesize || f.filesize_approx || 0,
+          tbr: f.tbr || 0,
           label: f.height + 'p' + (f.fps && f.fps > 30 ? Math.round(f.fps) : '') +
             ' · ' + f.ext + ' · ' + shortCodec(f.vcodec) + (hasA ? ' + audio' : '') +
             (size ? ' · ' + size : '') + '  [' + f.format_id + ']',
@@ -88,6 +90,7 @@
         audio.push({
           id: f.format_id,
           abr: f.abr || 0,
+          bytes: f.filesize || f.filesize_approx || 0,
           label: (f.abr ? Math.round(f.abr) + ' kbps' : 'audio') + ' · ' + f.ext + ' · ' +
             shortCodec(f.acodec) + (f.language ? ' · ' + f.language : '') +
             (size ? ' · ' + size : '') + '  [' + f.format_id + ']'
@@ -102,10 +105,86 @@
       duration: info.duration || 0,
       uploader: info.uploader || info.channel || '',
       thumbnail: info.thumbnail || '',
+      site: info.extractor_key || info.extractor || '',
+      storyboard: pickStoryboard(formats, info.duration || 0),
       heights: Object.keys(heights).map(Number).sort(function (a, b) { return b - a; }),
       video: video,
       audio: audio
     };
+  }
+
+  /** Pick the sharpest storyboard (sprite-sheet) format, if the site offers one (YouTube does). */
+  function pickStoryboard(formats, duration) {
+    var best = null;
+    formats.forEach(function (f) {
+      if (!f || !f.protocol || !/mhtml/.test(f.protocol) || !f.fragments || !f.fragments.length) return;
+      if (!f.columns || !f.rows || !f.width) return;
+      if (!best || f.width > best.width) best = f;
+    });
+    if (!best) return null;
+    var t = 0;
+    var frags = best.fragments.map(function (fr) {
+      var d = fr.duration || (duration / best.fragments.length);
+      var o = { url: fr.url, start: t, duration: d };
+      t += d;
+      return o;
+    });
+    return { width: best.width, height: best.height, columns: best.columns, rows: best.rows, fragments: frags };
+  }
+
+  /** Where in the storyboard the frame for time `sec` sits. */
+  function storyboardFrame(sb, sec) {
+    if (!sb) return null;
+    var per = sb.columns * sb.rows;
+    for (var i = 0; i < sb.fragments.length; i++) {
+      var fr = sb.fragments[i];
+      if (sec < fr.start + fr.duration || i === sb.fragments.length - 1) {
+        var idx = Math.min(per - 1, Math.max(0, Math.floor((sec - fr.start) / (fr.duration / per))));
+        return { url: fr.url, col: idx % sb.columns, row: Math.floor(idx / sb.columns) };
+      }
+    }
+    return null;
+  }
+
+  /** Rough output size in bytes for the current choice. fmt: 'mp4'|'mp3', quality: height. */
+  function estimateSize(summary, fmt, quality, start, end) {
+    if (!summary || !summary.duration) return 0;
+    var dur = summary.duration;
+    var len = (end == null ? dur : end) - (start == null ? 0 : start);
+    if (len <= 0) return 0;
+    var frac = len / dur;
+    if (fmt === 'mp3') return len * 245000 / 8; // LAME V0 averages ~245 kbps
+    var a = summary.audio[0];
+    var aBytes = a ? (a.bytes || (a.abr * 1000 / 8) * dur) : 0;
+    var v = null;
+    summary.video.forEach(function (f) {
+      if (f.height <= (quality || 1e9) && (!v || f.height > v.height || (f.height === v.height && f.bytes > v.bytes))) v = f;
+    });
+    var vBytes = v ? (v.bytes || (v.tbr * 1000 / 8) * dur) : 0;
+    return (vBytes + (v && v.muxed ? 0 : aBytes)) * frac;
+  }
+
+  /** yt-dlp args that print a directly playable stream URL for the in-panel preview. */
+  function buildPreviewArgs(url) {
+    return ['--no-playlist', '--no-warnings', '-f',
+      'b[ext=mp4][vcodec^=avc1][height<=720]/b[ext=mp4][height<=720]/b[ext=mp4]/b',
+      '-g', '--', url];
+  }
+
+  /** yt-dlp args that dump the video's metadata as JSON. */
+  function buildInfoArgs(url) {
+    return ['-J', '--no-playlist', '--no-warnings', '--', url];
+  }
+
+  /** From `ffmpeg -i file` stderr, the first video codec name ('h264', 'vp9'...) or '' if audio-only. */
+  function probeVideoCodec(stderr) {
+    var m = /Stream #\S+.*?: Video: (\w+)/.exec(String(stderr));
+    return m ? m[1] : '';
+  }
+
+  /** Anything that looks like a web link. */
+  function isUrl(u) {
+    return /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(String(u).trim());
   }
 
   function rangeSuffix(start, end) {
@@ -194,7 +273,9 @@
   var api = {
     parseTime: parseTime, formatTime: formatTime, validateRange: validateRange,
     summarizeFormats: summarizeFormats, buildArgs: buildArgs, buildTranscodeArgs: buildTranscodeArgs,
-    parseLine: parseLine, isYouTubeUrl: isYouTubeUrl, humanSize: humanSize
+    parseLine: parseLine, isYouTubeUrl: isYouTubeUrl, humanSize: humanSize,
+    storyboardFrame: storyboardFrame, estimateSize: estimateSize, buildPreviewArgs: buildPreviewArgs,
+    buildInfoArgs: buildInfoArgs, probeVideoCodec: probeVideoCodec, isUrl: isUrl
   };
   // CEP mixed-context defines `module` too, so set the global whenever a window exists.
   if (typeof window !== 'undefined') window.YTCore = api;
